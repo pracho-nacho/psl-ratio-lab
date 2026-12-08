@@ -329,7 +329,7 @@ function wireDropZone(boxEl, inputEl, textEl, isProfile) {
 wireDropZone(frontBox, frontInput, frontFileText, false);
 wireDropZone(profileBox, profileInput, profileFileText, true);
 
-// Geometry & 0-8 PSL estimate
+// Geometry & lenient 0-8 PSL estimate
 function dist(a, b) {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
@@ -352,7 +352,7 @@ function angleDeg(a, b, c) {
 function calcPsl(frontLm, profLm = null) {
   if (!Array.isArray(frontLm) || frontLm.length < 455) {
     return {
-      psl: 4.0,
+      psl: 4.3,
       items: [],
       hasProfile: Boolean(profLm),
       poseWarning: "Incomplete landmark set"
@@ -424,15 +424,17 @@ function calcPsl(frontLm, profLm = null) {
   const yawProxy = Math.min(1, noseOffset / Math.max(0.01, bizy * 0.5));
   const rollDeg = Math.abs((roll * 180) / Math.PI);
   const poseWarning =
-    rollDeg > 8 || yawProxy > 0.24
+    rollDeg > 11 || yawProxy > 0.3
       ? `Pose skew (roll ${rollDeg.toFixed(0)}°, turn ${Math.round(yawProxy * 100)}%)`
       : null;
+
+  // Gentler penalty for head roll or turn
   const poseFactor = Math.max(
-    0.84,
-    1 - Math.max(0, rollDeg - 7) * 0.005 - Math.max(0, yawProxy - 0.2) * 0.16
+    0.92,
+    1 - Math.max(0, rollDeg - 10) * 0.003 - Math.max(0, yawProxy - 0.25) * 0.09
   );
 
-  // 1. Facial Proportions & Harmony
+  // 1. Facial Proportions & Harmony (wider tolerances)
   const upperH = Math.max(0.01, Math.abs(rGla.y - rTop.y));
   const midH = Math.max(0.01, Math.abs(rSub.y - rGla.y));
   const lowerH = Math.max(0.01, Math.abs(rMen.y - rSub.y));
@@ -441,28 +443,28 @@ function calcPsl(frontLm, profLm = null) {
     1 -
     (Math.abs(upperH - thirdAvg) + Math.abs(midH - thirdAvg) + Math.abs(lowerH - thirdAvg)) /
       Math.max(0.03, thirdAvg * 3);
-  const thirdsScore = gauss(Math.max(0.5, Math.min(1, thirdsBalance)), 0.94, 0.08);
+  const thirdsScore = gauss(Math.max(0.5, Math.min(1, thirdsBalance)), 0.91, 0.13);
 
   const avgEyeW = Math.max(0.005, (dist(lEyeOut, lEyeIn) + dist(rEyeIn, rEyeOut)) / 2);
   const fifthsRatio = bizy / avgEyeW;
-  const fifthsScore = gauss(fifthsRatio, 5.0, 0.55);
+  const fifthsScore = gauss(fifthsRatio, 5.0, 0.85);
 
   const upperLipH = Math.max(0.01, Math.abs(rULip.y - rGla.y));
   const fwhr = bizy / upperLipH;
-  const fwhrScore = gauss(fwhr, 1.88, 0.25);
+  const fwhrScore = gauss(fwhr, 1.88, 0.38);
 
   const cheekDiff = Math.abs(Math.abs(rLCh.x - midX) - Math.abs(rRCh.x - midX));
   const jawDiff = Math.abs(Math.abs(rLJw.x - midX) - Math.abs(rRJw.x - midX));
   const eyeDiff = Math.abs(Math.abs(rLEOut.x - midX) - Math.abs(rREOut.x - midX));
   const asym = (cheekDiff + jawDiff + eyeDiff * 0.6) / bizy;
-  const symPct = Math.max(72, Math.min(99.8, (1 - asym * 1.85) * 100));
-  const symScore = gauss(symPct, 98.4, 4.2);
+  const symPct = Math.max(76, Math.min(99.9, (1 - asym * 1.45) * 100));
+  const symScore = gauss(symPct, 97.5, 6.5);
 
   const mouthW = Math.max(0.005, dist(mLeft, mRight));
   const noseW = Math.max(0.005, dist(nLeft, nRight));
   const phi1 = dist(glabella, menton) / Math.max(0.01, dist(subnasale, menton));
   const phi2 = mouthW / noseW;
-  const phiScore = (gauss(phi1, 1.618, 0.22) + gauss(phi2, 1.618, 0.22)) / 2;
+  const phiScore = (gauss(phi1, 1.618, 0.34) + gauss(phi2, 1.618, 0.34)) / 2;
 
   // 2. Bone Structure & Regional Features
   const lDx = Math.max(0.005, Math.abs(rLEOut.x - rLEIn.x));
@@ -476,28 +478,28 @@ function calcPsl(frontLm, profLm = null) {
   const browEyeGap =
     ((dist(lBrowMid, lUpperLid) + dist(rBrowMid, rUpperLid)) / 2) / avgEyeW;
   const eyeAreaScore =
-    gauss(tilt, 5.0, 4.5) * 0.5 +
-    gauss(eyeOpenRatio, 0.34, 0.09) * 0.25 +
-    gauss(browEyeGap, 0.38, 0.11) * 0.25;
+    gauss(tilt, 4.5, 7.5) * 0.5 +
+    gauss(eyeOpenRatio, 0.34, 0.14) * 0.25 +
+    gauss(browEyeGap, 0.38, 0.16) * 0.25;
 
   const jawSpan = dist(lJaw, rJaw);
   const jawCheek = jawSpan / bizy;
   const jawHeight = Math.max(0.01, Math.abs(rMen.y - (rLJw.y + rRJw.y) / 2));
   const jawTaper = jawSpan / jawHeight;
   const lowerThirdScore =
-    gauss(jawCheek, 0.78, 0.1) * 0.55 + gauss(jawTaper, 1.85, 0.36) * 0.45;
+    gauss(jawCheek, 0.78, 0.16) * 0.55 + gauss(jawTaper, 1.85, 0.52) * 0.45;
 
   const midCompactness = bizy / midH;
-  const midfaceScore = gauss(midCompactness, 1.88, 0.26);
+  const midfaceScore = gauss(midCompactness, 1.88, 0.38);
 
   const lipH = Math.max(0.002, Math.abs(rLLip.y - rULip.y));
   const lipRatio = mouthW / lipH;
   const noseMouthScore =
-    gauss(mouthW / noseW, 1.56, 0.22) * 0.65 + gauss(lipRatio, 4.2, 1.4) * 0.35;
+    gauss(mouthW / noseW, 1.56, 0.34) * 0.65 + gauss(lipRatio, 4.2, 2.0) * 0.35;
 
   // 3. Dimorphism & Harmony Synthesis
   const dimorphismIndex =
-    gauss(jawCheek, 0.79, 0.11) * 0.5 + gauss(fwhr, 1.88, 0.25) * 0.5;
+    gauss(jawCheek, 0.79, 0.16) * 0.5 + gauss(fwhr, 1.88, 0.38) * 0.5;
 
   const coreScores = [
     thirdsScore,
@@ -515,8 +517,8 @@ function calcPsl(frontLm, profLm = null) {
   const sortedScores = [...coreScores].sort((a, b) => b - a);
   const topAvg = (sortedScores[0] + sortedScores[1]) / 2;
   const lowAvg = (sortedScores[sortedScores.length - 1] + sortedScores[sortedScores.length - 2]) / 2;
-  const haloBoost = Math.max(0, (topAvg - 80) * 0.14);
-  const failoDrag = Math.max(0, (55 - lowAvg) * 0.18);
+  const haloBoost = Math.max(0, (topAvg - 72) * 0.18);
+  const failoDrag = Math.max(0, (42 - lowAvg) * 0.1);
 
   const items = [
     {
@@ -529,7 +531,7 @@ function calcPsl(frontLm, profLm = null) {
     {
       name: "Symmetry",
       val: `${symPct.toFixed(1)}%`,
-      ideal: "Ideal ~98%",
+      ideal: "Ideal ~97–99%",
       score: symScore,
       weight: 1.2
     },
@@ -550,7 +552,7 @@ function calcPsl(frontLm, profLm = null) {
     {
       name: "fWHR",
       val: fwhr.toFixed(2),
-      ideal: "Ideal 1.80–1.95",
+      ideal: "Ideal ~1.75–2.00",
       score: fwhrScore,
       weight: 1.15
     },
@@ -564,7 +566,7 @@ function calcPsl(frontLm, profLm = null) {
     {
       name: "Eye / Orbital Area",
       val: `${tilt >= 0 ? "+" : ""}${tilt.toFixed(1)}°`,
-      ideal: "Tilt +4° to +7° & lid balance",
+      ideal: "Flexible tilt & lid balance",
       score: eyeAreaScore,
       weight: 1.3
     },
@@ -578,7 +580,7 @@ function calcPsl(frontLm, profLm = null) {
     {
       name: "Midface & Cheekbones",
       val: midCompactness.toFixed(2),
-      ideal: "Compact midface ~1.88",
+      ideal: "Midface width ~1.88",
       score: midfaceScore,
       weight: 1.05
     },
@@ -607,8 +609,8 @@ function calcPsl(frontLm, profLm = null) {
     items.push({
       name: "Profile Gonial Angle",
       val: `${gonial.toFixed(1)}°`,
-      ideal: "Ideal 118°–126°",
-      score: gauss(gonial, 122, 9.5),
+      ideal: "Ideal ~116°–128°",
+      score: gauss(gonial, 122, 14),
       weight: 1.25
     });
   }
@@ -616,7 +618,9 @@ function calcPsl(frontLm, profLm = null) {
   const totalWeight = items.reduce((sum, m) => sum + m.weight, 0);
   const weightedAvg = items.reduce((sum, m) => sum + m.score * m.weight, 0) / totalWeight;
   const netPct = Math.max(0, Math.min(100, (weightedAvg + haloBoost - failoDrag) * poseFactor));
-  const psl = Math.max(0.5, Math.min(8.0, 1.5 + (netPct / 100) * 5.6));
+
+  // Higher floor (2.0) and wider upper range (up to 7.6) on the 0-8 scale
+  const psl = Math.max(1.0, Math.min(8.0, 2.0 + (netPct / 100) * 5.6));
 
   return {
     psl: Number(psl.toFixed(2)),
@@ -627,10 +631,10 @@ function calcPsl(frontLm, profLm = null) {
 }
 
 function getTier(score) {
-  if (score >= 7.0) return { label: "Chad (~7.5+)", key: "chad" };
-  if (score >= 5.5) return { label: "High Tier (~6.0)", key: "high" };
-  if (score >= 3.5) return { label: "Midpoint (~4.0)", key: "mid" };
-  return { label: "Sub-3 (<3.5)", key: "sub" };
+  if (score >= 6.8) return { label: "Chad (~7.0+)", key: "chad" };
+  if (score >= 5.2) return { label: "High Tier (~5.8)", key: "high" };
+  if (score >= 3.2) return { label: "Midpoint (~4.2)", key: "mid" };
+  return { label: "Lower Tier (<3.2)", key: "sub" };
 }
 
 function formatSummary(score, tierLabel, modeLabel, poseNote, items) {
