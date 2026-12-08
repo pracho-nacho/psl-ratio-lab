@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PSL Ratio Lab</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="container">
+    <div class="grid">
+      <!-- Left: Uploads, Controls & Viewport -->
+      <section class="card">
+        <div class="uploads">
+          <label class="upload-box" id="frontBox">
+            <span class="label-tag">REQUIRED</span>
+            <strong>Front View Photo</strong>
+            <span id="frontFileText" class="file-sub">Choose a front photo</span>
+            <input type="file" id="frontInput" accept="image/*" />
+          </label>
+
+          <label class="upload-box" id="profileBox">
+            <span class="label-tag opt">OPTIONAL</span>
+            <strong>90° Side Profile</strong>
+            <span id="profileFileText" class="file-sub">Choose a profile photo</span>
+            <input type="file" id="profileInput" accept="image/*" />
+          </label>
+        </div>
+
+        <div class="controls">
+          <div class="btn-group">
+            <button id="analyzeBtn" class="btn primary" type="button" disabled>Analyze PSL</button>
+            <button id="webcamBtn" class="btn ghost" type="button">Start Webcam</button>
+            <button id="captureBtn" class="btn ghost" type="button" disabled>Save Scan</button>
+            <button id="resetBtn" class="btn ghost" type="button" disabled>Reset Scan</button>
+          </div>
+
+          <div class="view-group">
+            <div class="pills" id="viewPills">
+              <button type="button" class="pill active" data-view="front">Front</button>
+              <button type="button" class="pill" data-view="profile" disabled>Profile</button>
+            </div>
+            <label class="check">
+              <input type="checkbox" id="guidesToggle" checked />
+              <span>Guides</span>
+            </label>
+            <label class="check">
+              <input type="checkbox" id="jawlineToggle" checked />
+              <span>Jawline</span>
+            </label>
+            <label class="check">
+              <input type="checkbox" id="meshToggle" />
+              <span>478 Mesh</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="viewport">
+          <canvas id="viewCanvas" width="760" height="540"></canvas>
+          <video id="camVideo" autoplay playsinline muted class="hidden"></video>
+          <div id="emptyState" class="empty-state">
+            <div class="frame-mark"></div>
+            <p id="statusText">Loading face landmarker...</p>
+            <small>Pick a front photo or start the webcam. Neutral expression and eye-level distance give cleaner ratios.</small>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Score, Scale Tiers, Ratios & History -->
+      <aside class="sidebar">
+        <section class="card">
+          <div class="score-head">
+            <div>
+              <span class="micro">PSL GEOMETRIC ESTIMATE (0–8)</span>
+              <div id="scoreValue" class="score-num">-- / 8</div>
+            </div>
+            <div class="score-actions">
+              <div class="score-badges">
+                <span id="tierBadge" class="tier-badge">No Scan Yet</span>
+                <span id="poseBadge" class="pose-badge hidden">Pose: Neutral</span>
+              </div>
+              <button id="copySummaryBtn" class="mini-btn copy-btn" type="button" disabled>Copy Summary</button>
+            </div>
+          </div>
+
+          <div class="tiers" id="tierStrip">
+            <div class="tier" data-tier="sub"><strong>&lt; 3.5</strong><span>Sub-3</span></div>
+            <div class="tier" data-tier="mid"><strong>~4.0</strong><span>Midpoint</span></div>
+            <div class="tier" data-tier="high"><strong>~6.0</strong><span>High Tier</span></div>
+            <div class="tier" data-tier="chad"><strong>~7.5+</strong><span>Chad</span></div>
+          </div>
+
+          <div class="curve-card">
+            <svg id="curveSvg" viewBox="0 0 360 98" aria-label="0 to 8 PSL curve">
+              <defs>
+                <linearGradient id="curveGrad" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stop-color="var(--cyan)" stop-opacity="0.32" />
+                  <stop offset="38%" stop-color="var(--green)" stop-opacity="0.32" />
+                  <stop offset="72%" stop-color="var(--pink)" stop-opacity="0.34" />
+                  <stop offset="100%" stop-color="var(--yellow)" stop-opacity="0.35" />
+                </linearGradient>
+                <linearGradient id="strokeGrad" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stop-color="var(--cyan)" />
+                  <stop offset="45%" stop-color="var(--green)" />
+                  <stop offset="78%" stop-color="var(--pink)" />
+                  <stop offset="100%" stop-color="var(--yellow)" />
+                </linearGradient>
+              </defs>
+              <path id="curveArea" fill="url(#curveGrad)"></path>
+              <path id="curveLine" fill="none" stroke="url(#strokeGrad)" stroke-width="2.4"></path>
+              <line x1="180" y1="10" x2="180" y2="80" stroke="var(--border)" stroke-dasharray="3 3" />
+              <line id="pinLine" x1="180" y1="8" x2="180" y2="80" stroke="var(--text)" stroke-width="2.2" opacity="0" />
+              <circle id="pinDot" cx="180" cy="20" r="4.5" fill="var(--text)" opacity="0" />
+              <text x="14" y="94" fill="var(--dim)" font-size="10">0.0</text>
+              <text x="172" y="94" fill="var(--muted)" font-size="10">4.0</text>
+              <text x="330" y="94" fill="var(--dim)" font-size="10">8.0</text>
+            </svg>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h2>Landmark Ratios</h2>
+            <span id="viewModeLabel">Front View</span>
+          </div>
+          <div id="ratiosList" class="ratios">
+            <p class="dim-text">No scan results yet.</p>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h2>Recent Scans</h2>
+            <button id="clearScansBtn" class="mini-btn" type="button">Clear</button>
+          </div>
+          <div id="scansList" class="scans">
+            <p class="dim-text">No saved scans yet.</p>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <footer class="site-footer">
+      <p>&copy; 2026 PSL Ratio Lab. All rights reserved.</p>
+    </footer>
+  </div>
+
+  <!-- Bottom-Right Dark / Bright Mode Switch -->
+  <button id="themeToggle" class="theme-fab" type="button">
+    <span id="themeIcon">☀️</span>
+    <span id="themeLabel">Bright Mode</span>
+  </button>
+
+  <script src="./app.js"></script>
+</body>
+</html>
